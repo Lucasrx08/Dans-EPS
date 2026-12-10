@@ -1,4 +1,4 @@
-const VERSION = '0.3.11';
+const VERSION = '0.3.12';
 const CACHE = 'dans-eps-v' + VERSION;
 const ROOT = new URL('./', self.location.href);
 const INDEX = new URL('./index.html', ROOT).href;

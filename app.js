@@ -20,7 +20,7 @@ const thirdRequirements = [
   { label: 'Déplacements collectifs', target: 2, criteria: ['Déplacement collectif'] },
   { label: 'Début identifiable', target: 1, criteria: ['Début identifiable'] },
   { label: 'Passages du refrain imposé', target: 2, criteria: ['Refrain imposé', 'Refrain imposé avec variation de temps'] },
-  { label: 'Variation de temps', target: 1, criteria: ['Variation de temps', 'Accélération / décélération', 'Rupture de rythme', 'Refrain imposé avec variation de temps'] },
+  { label: 'Variation de temps', target: 1, criteria: ['Arrêt dansé', 'Accélération', 'Ralentissement', 'Variation de temps', 'Accélération / décélération', 'Rupture de rythme', 'Refrain imposé avec variation de temps'] },
   { label: 'Aucun regard parasite', target: 1, criteria: ['Regard parasite'], manual: true },
   { label: 'Aucun geste parasite', target: 1, criteria: ['Geste parasite'], manual: true },
   { label: '2 min de chorégraphie', target: 1, manual: true, duration: true },
@@ -38,6 +38,7 @@ const sixthItems = [
   spaces6,
   ['Léger', 'Lourd', ...distractions6]
 ];
+thirdTimeItems.push(...rhythmChanges);
 const originalItems = data.map(group => [...group.items]);
 data[0].items.push('Refrain imposé', 'Variation de temps');
 sixthItems.forEach((items, i) => { data[i].items = [...new Set([...data[i].items, ...items])]; });
@@ -141,7 +142,7 @@ function releaseCamera() {
   $('recordBadge').hidden = true;
   captureControls();
 }
-function clearVideo(){player.pause();player.removeAttribute('src');player.load();if(videoURL)URL.revokeObjectURL(videoURL);videoURL=null;knownDuration=0;annotations=[];sixthValues.fill(0);thirdValues.fill(0);renderCommand();$('teacherReport').value='';closeEditor();$('annotationFeedback').textContent='';controls();renderNotes();renderClock()}
+function clearVideo(){resetMotion();player.pause();player.removeAttribute('src');player.load();if(videoURL)URL.revokeObjectURL(videoURL);videoURL=null;knownDuration=0;annotations=[];sixthValues.fill(0);thirdValues.fill(0);renderCommand();$('teacherReport').value='';closeEditor();$('annotationFeedback').textContent='';controls();renderNotes();renderClock()}
 function resetSession(){recordGeneration++;if(rec&&rec.state!=='inactive'){try{rec.stop()}catch(_){}}rec=null;chunks=[];releaseCamera();clearVideo();$('file').value='';$('audio').checked=false;captureControls();$('filter').value='';show('film');say('Séance effacée.')}
 $('reset').onclick=()=>{if(confirm('Effacer la vidéo, les repères et le bilan de cette séance ?'))resetSession()};
 $('import').onclick = () => $('file').click();
@@ -337,7 +338,7 @@ function selectCategory(index, selected = null) {
   });
 }
 
-$('level').onchange = () => { selectRubric(); closeEditor(); };
+$('level').onchange = () => { resetMotion(); selectRubric(); closeEditor(); };
 data.forEach((item, index) => {
   const option = document.createElement('option');
   option.value = index;
@@ -623,4 +624,71 @@ function renderSummary() {
 $('privacyBtn').onclick=()=>{if($('privacyDialog').showModal)$('privacyDialog').showModal();else $('privacyDialog').setAttribute('open','')};$('closePrivacy').onclick=()=>{if($('privacyDialog').close)$('privacyDialog').close();else $('privacyDialog').removeAttribute('open')};
 window.addEventListener('pagehide',()=>{recordGeneration++;if(rec&&rec.state!=='inactive')try{rec.stop()}catch(_){}rec=null;chunks=[];releaseCamera();clearVideo();$('file').value='';captureControls();show('film')});
 if('serviceWorker'in navigator){navigator.serviceWorker.register('./sw.js').then(reg=>{const offer=()=>{if(reg.waiting&&navigator.serviceWorker.controller){waitingWorker=reg.waiting;$('update').hidden=false}};offer();reg.addEventListener('updatefound',()=>{reg.installing?.addEventListener('statechange',offer)});$('update').onclick=()=>{if(!waitingWorker)return;if(rec&&rec.state!=='inactive'||countTimer){say('Terminez la captation avant la mise à jour.');return}if((videoURL||stream)&&!confirm('La mise à jour effacera la séance. Continuer ?'))return;resetSession();navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload(),{once:true});waitingWorker.postMessage('ACTIVATE')}}).catch(()=>say('Mode hors connexion non disponible pour le moment.'))}
+// Compare small frames during normal playback on the tablet.
+const sample = document.createElement('canvas');
+sample.width = 64;
+sample.height = 36;
+const pixels = sample.getContext('2d', { willReadFrequently: true });
+const suggestions = [];
+const seenMotion = new Set();
+let previousFrame, previousMotion, lastSample = -1;
+function resetMotion() {
+  suggestions.length = 0;
+  seenMotion.clear();
+  previousFrame = previousMotion = undefined;
+  lastSample = -1;
+  showSuggestion();
+}
+function showSuggestion() {
+  const next = suggestions[0];
+  $('motionSuggestion').hidden = !next;
+  if (next) $('motionSuggestion').textContent = time(next.at) + ' · ' + next.name + ' ?';
+}
+$('motionSuggestion').onclick = () => {
+  const next = suggestions.shift();
+  showSuggestion();
+  player.pause();
+  closeEditor();
+  mark = next.at;
+  seekTo(mark);
+  $('selectionHint').hidden = true;
+  $('categories').hidden = $('tools').hidden = false;
+  selectCategory(next.category);
+  openEditor();
+};
+player.addEventListener('seeking', () => { previousFrame = previousMotion = undefined; lastSample = -1; });
+player.addEventListener('timeupdate', () => {
+  const at = player.currentTime;
+  if (!pixels || player.paused || player.seeking || player.readyState < 2 || view !== 'analyze' || at - lastSample < 0.22) return;
+  pixels.drawImage(player, 0, 0, 64, 36);
+  const frame = pixels.getImageData(0, 0, 64, 36).data;
+  if (previousFrame && at - lastSample < 0.75) {
+    let count = 0, horizontal = 0;
+    for (let i = 0; i < frame.length; i += 4) {
+      if (Math.abs(frame[i+1] - previousFrame[i+1]) < 22) continue;
+      count++;
+      horizontal += (i / 4) % 64;
+    }
+    const center = count ? horizontal / count : 0;
+    if (previousMotion) {
+      let name, category = 0;
+      if (previousMotion.count > 65 && count < 10) name = 'Arrêt dansé';
+      else if (count > 65 && previousMotion.count > 10 && count > 2.6 * previousMotion.count) name = 'Accélération';
+      else if (previousMotion.count > 65 && count >= 10 && count < 0.38 * previousMotion.count) name = 'Ralentissement';
+      else if (Math.min(count, previousMotion.count) > 25 && Math.abs(center - previousMotion.center) > 9) {
+        name = 'Changement d’espace';
+        category = 1;
+      }
+      const key = name + ':' + Math.floor(at / 3);
+      if (name && !seenMotion.has(key)) {
+        seenMotion.add(key);
+        suggestions.push({ at, name, category });
+        showSuggestion();
+      }
+    }
+    previousMotion = { count, center };
+  } else previousMotion = undefined;
+  previousFrame = frame;
+  lastSample = at;
+});
 renderCommand();fillCategories();controls();renderNotes();renderClock();
