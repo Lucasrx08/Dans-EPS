@@ -41,8 +41,8 @@ const sixthRequirements = [
   { label: '1 min 30 de chorégraphie', target: 1, duration: true, manual: true },
   { label: 'Début · tout le groupe tient sa pose', target: 1, criteria: ['Photo de début'] },
   { label: 'Procédés différents hors unisson', target: 3, distinct: true, criteria: procedures6 },
-  { label: 'Déplacements vers des espaces différents', target: 3, distinct: true, criteria: spaces6 },
-  { label: 'Changements de rythme', target: 1, criteria: rhythmChoices, rhythm: true },
+  { label: 'Déplacements scéniques vers des zones différentes', target: 3, distinct: true, criteria: spaces6 },
+  { label: 'Changements de temps', target: 3, criteria: rhythmChoices, rhythm: true },
   { label: 'Énergie légère ou lourde', target: 1, criteria: ['Léger', 'Lourd'] },
   { label: 'Fin · tout le groupe tient sa pose', target: 1, criteria: ['Photo de fin'] },
   { label: 'Aucune hésitation', target: 1, manual: true, criteria: ['Hésitation'] },
@@ -428,15 +428,29 @@ function commandEvidence(requirement) {
     .sort((first, second) => first.start - second.start);
 }
 
-function hasRhythmChange(evidence) {
-  if (evidence.some(mark => rhythmChanges.includes(label(mark)))) return true;
-  const slow = evidence.filter(mark => label(mark) === 'Temps lent');
-  return evidence.some(mark => label(mark) === 'Temps rapide' && slow.some(other => other.start !== mark.start));
+function countRhythmChanges(evidence) {
+  const moments = new Map();
+  for (const mark of evidence) {
+    if (!moments.has(mark.start)) moments.set(mark.start, new Set());
+    moments.get(mark.start).add(label(mark));
+  }
+
+  let previousTempo;
+  let changes = 0;
+  for (const observations of moments.values()) {
+    const slow = observations.has('Temps lent');
+    const fast = observations.has('Temps rapide');
+    const tempo = slow === fast ? undefined : slow ? 'lent' : 'rapide';
+    const explicitChange = rhythmChanges.some(change => observations.has(change));
+    if (explicitChange || (tempo && previousTempo && tempo !== previousTempo)) changes++;
+    if (explicitChange || tempo) previousTempo = tempo;
+  }
+  return changes;
 }
 
 function commandProgress(index, evidence = commandEvidence(commandRequirements[index])) {
   const requirement = commandRequirements[index];
-  if (requirement.rhythm) return Number(hasRhythmChange(evidence));
+  if (requirement.rhythm) return Math.min(requirement.target, countRhythmChanges(evidence));
   if (requirement.manual) return evidence.length ? 0 : commandValues[index];
   const countable = evidence.filter(observation => !requirement.countable || requirement.countable.includes(label(observation)));
   const counted = new Set(countable.map(observation => requirement.distinct ? label(observation) : label(observation) + ':' + observation.start));
