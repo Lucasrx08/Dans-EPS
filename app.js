@@ -19,7 +19,8 @@ const thirdRequirements = [
   { label: 'Formations différentes', target: 3, criteria: [...formations, 'Formations', 'Changement de formation'], countable: formations, distinct: true },
   { label: 'Déplacements collectifs', target: 2, criteria: ['Déplacement collectif'] },
   { label: 'Début identifiable', target: 1, criteria: ['Début identifiable'] },
-  { label: 'Passages du refrain imposé avec variation de temps', target: 2, criteria: ['Refrain imposé avec variation de temps'] },
+  { label: 'Passages du refrain imposé', target: 2, criteria: ['Refrain imposé', 'Refrain imposé avec variation de temps'] },
+  { label: 'Variation de temps', target: 1, criteria: ['Variation de temps', 'Accélération / décélération', 'Rupture de rythme', 'Refrain imposé avec variation de temps'] },
   { label: 'Aucun regard parasite', target: 1, criteria: ['Regard parasite'], manual: true },
   { label: 'Aucun geste parasite', target: 1, criteria: ['Geste parasite'], manual: true },
   { label: '2 min de chorégraphie', target: 1, manual: true, duration: true },
@@ -30,12 +31,15 @@ const spaces6 = ['Vers l’avant-scène', 'Vers le fond', 'Vers le centre', 'Ver
 const distractions6 = ['Main dans les cheveux', 'Vêtement réajusté', 'Chaussure réajustée', 'Autre geste parasite'];
 const rhythmChanges = ['Arrêt dansé', 'Accélération', 'Ralentissement'];
 const rhythmChoices = [...rhythmChanges, 'Temps lent', 'Temps rapide'];
+const thirdTimeItems = data[0].items.filter(item => item !== 'Refrain imposé avec variation de temps');
+thirdTimeItems.push('Refrain imposé', 'Variation de temps');
 const sixthItems = [
   ['Photo de début', 'Photo de fin', 'Hésitation', 'Regard vers un partenaire pour se vérifier', ...procedures6, 'Unisson', ...rhythmChoices],
   spaces6,
   ['Léger', 'Lourd', ...distractions6]
 ];
 const originalItems = data.map(group => [...group.items]);
+data[0].items.push('Refrain imposé', 'Variation de temps');
 sixthItems.forEach((items, i) => { data[i].items = [...new Set([...data[i].items, ...items])]; });
 const sixthRequirements = [
   { label: '1 min 30 de chorégraphie', target: 1, duration: true, manual: true },
@@ -325,7 +329,9 @@ function selectCategory(index, selected = null) {
   const choices = $('criteria');
   choices.replaceChildren();
   data[category].items.forEach((label, itemIndex) => {
-    if (!(isSixth() ? sixthItems[category] : originalItems[category])?.includes(label)) return;
+    const thirdTime = category === 0 && $('level').querySelector(':checked').value === '1';
+    const visibleItems = isSixth() ? sixthItems[category] : thirdTime ? thirdTimeItems : originalItems[category];
+    if (!visibleItems?.includes(label)) return;
     const choice = button(label, () => saveObservation(itemIndex), itemIndex === selected ? 'selected' : '');
     choices.append(choice);
   });
