@@ -626,6 +626,18 @@ window.addEventListener('pagehide',()=>{recordGeneration++;if(rec&&rec.state!=='
 if('serviceWorker'in navigator){navigator.serviceWorker.register('./sw.js').then(reg=>{const offer=()=>{if(reg.waiting&&navigator.serviceWorker.controller){waitingWorker=reg.waiting;$('update').hidden=false}};offer();reg.addEventListener('updatefound',()=>{reg.installing?.addEventListener('statechange',offer)});$('update').onclick=()=>{if(!waitingWorker)return;if(rec&&rec.state!=='inactive'||countTimer){say('Terminez la captation avant la mise à jour.');return}if((videoURL||stream)&&!confirm('La mise à jour effacera la séance. Continuer ?'))return;resetSession();navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload(),{once:true});waitingWorker.postMessage('ACTIVATE')}}).catch(()=>say('Mode hors connexion non disponible pour le moment.'))}
 // Compare small frames during normal playback on the tablet.
 const refrainProfiles = {"BLANC BLEU":[7,21,62,88,138,157,145,109,115,66,31,47,76,49,35,35,63,69,57,61,97,93,85,70,48,40,65,74,98,100,122,126,168,165,188,186,143,71,72,96,128,164,168,38,61,24],"BLANC":[0,0,7,20,52,38,35,28,30,30,31,28,37,28,10,3,10,11,15,6,48,37,42,45,41,31,36,41,21,13,12,2,0,12,6,6,7,6,5,7,16,16,100,141,136,95,91,104,159,128,93,90,42,108,78,102,95,87,90,52,28,15],"ROUGE":[0,0,7,7,3,41,67,49,26,13,63,68,94,87,78,41,16,42,83,107,127,101,53,44,39,31,0,0,10,2,6,2,0,0]};
+const thirdRefrainParts = [[149,199,120,221,86,92,47,34,6,26,26,134,174,98,155,178,109,91,178,184,80,125,158,184,48,137,143,105,147,166,160,35,22,2,21,48,51,60,45,50,45,54],[14,14,13,36,109,201,193,218,137,38,160,262,227,159,117,80,187,221,200,103,28,37,44,67,51,74,69,74,192,208,238,246,124,191,223,216,220,173,153,263,248,215,172,131,42],[146,205,233,222,145,161,171,157,110,149,211,256,246,250,214,153,56,77,114,209,239,196,113,212,144,139,172,143,145,156,301,250],[170,256,281,249,165,176,216,204,191,196,159,203,218,227,238,283,164,216,263,284,222,176,133,182,235,275,244,231,206,217,189,223,200,128,165,261,257,277,274,257,205,194,151,155,82,26]];
+function thirdRefrainStart(samples, end, index = thirdRefrainParts.length - 1) {
+  if (index < 0) return end;
+  const part = thirdRefrainParts[index];
+  for (const speed of [1, 0.85, 1.15]) {
+    if (!matchesMovement(samples, end, part, speed)) continue;
+    const start = thirdRefrainStart(samples, end - part.length / (4 * speed), index - 1);
+    if (start !== null) return start;
+  }
+  return null;
+}
+
 const refrainHistory = [];
 let lastRefrain = -Infinity;
 
@@ -705,11 +717,11 @@ player.addEventListener('timeupdate', () => {
       count++;
       horizontal += (i / 4) % 64;
     }
-    if (isSixth()) {
+    if ($('level').querySelector(':checked').value !== '2') {
       refrainHistory.push({at, count});
       while (refrainHistory[0].at < at - 50) refrainHistory.shift();
       if (at - lastRefrain > 25) {
-        const start = refrainStart(refrainHistory, at);
+        const start = isSixth() ? refrainStart(refrainHistory, at) : thirdRefrainStart(refrainHistory, at);
         if (start !== null) {
           lastRefrain = at;
           suggestions.unshift({at: Math.max(0, start), name: 'Refrain imposé', category: 0});
