@@ -14,46 +14,46 @@ const target = $('videoTarget');
 let annotations=[],category=0,mark=0,editing=null,videoURL=null,stream=null,rec=null,chunks=[],timer=null,countTimer=null,cameraToken=0,started=0,view='film',waitingWorker=null,recordGeneration=0,knownDuration=0;
 const player=$('player'),camera=$('camera');
 const formations = ['Ligne', 'Colonne', 'Diagonale', 'Cercle', 'V', 'Quinconce'];
-const thirdRequirements = [
-  { label: 'Procédés de composition', target: 3, criteria: data[5].items },
-  { label: 'Formations différentes', target: 3, criteria: [...formations, 'Formations', 'Changement de formation'], countable: formations, distinct: true },
-  { label: 'Déplacements collectifs', target: 2, criteria: ['Déplacement collectif'] },
-  { label: 'Début identifiable', target: 1, criteria: ['Début identifiable'] },
-  { label: 'Passages du refrain imposé', target: 2, criteria: ['Refrain imposé', 'Refrain imposé avec variation de temps'] },
-  { label: 'Variation de temps', target: 1, criteria: ['Arrêt dansé', 'Accélération', 'Ralentissement', 'Variation de temps', 'Accélération / décélération', 'Rupture de rythme', 'Refrain imposé avec variation de temps'] },
-  { label: 'Aucun regard parasite', target: 1, criteria: ['Regard parasite'], manual: true },
-  { label: 'Aucun geste parasite', target: 1, criteria: ['Geste parasite'], manual: true },
-  { label: '2 min de chorégraphie', target: 1, manual: true, duration: true },
-  { label: 'Fin identifiable', target: 1, criteria: ['Fin identifiable'] }
-];
 const procedures6 = ['Canon', 'Cascade', 'Lâcher-rattraper', 'Miroir'];
 const spaces6 = ['Vers l’avant-scène', 'Vers le fond', 'Vers le centre', 'Vers la gauche', 'Vers la droite'];
 const distractions6 = ['Main dans les cheveux', 'Vêtement réajusté', 'Chaussure réajustée', 'Autre geste parasite'];
 const rhythmChanges = ['Arrêt dansé', 'Accélération', 'Ralentissement'];
 const rhythmChoices = [...rhythmChanges, 'Temps lent', 'Temps rapide'];
-const thirdTimeItems = data[0].items.filter(item => item !== 'Refrain imposé avec variation de temps');
-thirdTimeItems.push('Refrain imposé', 'Variation de temps');
+const thirdTimeItems = data[0].items.filter(item => !['Début identifiable','Fin identifiable','Refrain imposé avec variation de temps','Lent / rapide','Accélération / décélération','Rupture de rythme'].includes(item));
+thirdTimeItems.push('Refrain imposé', 'Photo de début', 'Photo de fin', 'Hésitation');
 const sixthItems = [
-  ['Photo de début', 'Photo de fin', 'Hésitation', 'Regard vers un partenaire pour se vérifier', ...procedures6, 'Unisson', ...rhythmChoices],
-  spaces6,
+  ['Photo de début', 'Photo de fin', 'Refrain imposé', 'Hésitation', 'Regard vers un partenaire pour se vérifier', ...procedures6, 'Unisson', ...rhythmChoices],
+  [...spaces6, ...formations],
   ['Léger', 'Lourd', ...distractions6]
 ];
-thirdTimeItems.push(...rhythmChanges);
+thirdTimeItems.push(...rhythmChoices);
 const originalItems = data.map(group => [...group.items]);
 data[0].items.push('Refrain imposé', 'Variation de temps');
 sixthItems.forEach((items, i) => { data[i].items = [...new Set([...data[i].items, ...items])]; });
-const sixthRequirements = [
-  { label: '1 min 30 de chorégraphie', target: 1, duration: true, manual: true },
+const thirdItems = originalItems.map(items => [...items]);
+thirdItems[0] = thirdTimeItems;
+thirdItems[3] = [...thirdItems[3].filter(item => item !== 'Regard parasite'), 'Regard vers un partenaire pour se vérifier'];
+thirdItems[4] = [...thirdItems[4].filter(item => item !== 'Geste parasite'), ...distractions6];
+thirdItems[5].push('Contraste', 'Lâcher-rattraper', 'Rupture');
+thirdItems.forEach((items, i) => { data[i].items = [...new Set([...data[i].items, ...items])]; });
+function buildRequirements(sixth) {
+return [
+  { label: sixth ? '1 min 30 de chorégraphie' : '2 min de chorégraphie', target: 1, duration: true, manual: true },
   { label: 'Début · tout le groupe tient sa pose', target: 1, criteria: ['Photo de début'] },
-  { label: 'Procédés différents hors unisson', target: 3, distinct: true, criteria: procedures6 },
-  { label: 'Déplacements scéniques vers des zones différentes', target: 3, distinct: true, criteria: spaces6 },
-  { label: 'Changements de temps', target: 3, criteria: rhythmChoices, rhythm: true },
-  { label: 'Énergie légère ou lourde', target: 1, criteria: ['Léger', 'Lourd'] },
+  { label: 'Procédés différents hors unisson', target: 3, distinct: true, criteria: sixth ? procedures6 : thirdItems[5].filter(item => item !== 'Unisson') },
+  { label: 'Formations différentes', target: 3, distinct: true, criteria: formations },
+  { label: 'Refrain imposé', target: sixth ? 1 : 2, criteria: ['Refrain imposé'] },
+  sixth ? { label: 'Déplacements scéniques vers des zones différentes', target: 3, distinct: true, criteria: spaces6 } : { label: 'Déplacements collectifs', target: 2, criteria: ['Déplacement collectif'] },
+  { label: 'Changements de rythme', target: 3, criteria: rhythmChoices, rhythm: true },
+  ...(sixth ? [{ label: 'Énergie légère ou lourde', target: 1, criteria: ['Léger', 'Lourd'] }] : []),
   { label: 'Fin · tout le groupe tient sa pose', target: 1, criteria: ['Photo de fin'] },
   { label: 'Aucune hésitation', target: 1, manual: true, criteria: ['Hésitation'] },
   { label: 'Aucun regard de vérification', target: 1, manual: true, criteria: ['Regard vers un partenaire pour se vérifier'] },
   { label: 'Aucun geste parasite', target: 1, manual: true, criteria: distractions6 }
-];
+ ];
+}
+const sixthRequirements = buildRequirements(true);
+const thirdRequirements = buildRequirements(false);
 const isSixth = () => $('level').querySelector(':checked').value === '0';
 const sixthValues = sixthRequirements.map(() => 0);
 const thirdValues = thirdRequirements.map(() => 0);
@@ -330,8 +330,8 @@ function selectCategory(index, selected = null) {
   const choices = $('criteria');
   choices.replaceChildren();
   data[category].items.forEach((label, itemIndex) => {
-    const thirdTime = category === 0 && $('level').querySelector(':checked').value === '1';
-    const visibleItems = isSixth() ? sixthItems[category] : thirdTime ? thirdTimeItems : originalItems[category];
+    const thirdLevel = $('level').querySelector(':checked').value === '1';
+    const visibleItems = isSixth() ? sixthItems[category] : thirdLevel ? thirdItems[category] : originalItems[category];
     if (!visibleItems?.includes(label)) return;
     const choice = button(label, () => saveObservation(itemIndex), itemIndex === selected ? 'selected' : '');
     choices.append(choice);
