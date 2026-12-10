@@ -28,8 +28,10 @@ const thirdRequirements = [
 const procedures6 = ['Canon', 'Cascade', 'Lâcher-rattraper', 'Miroir'];
 const spaces6 = ['Vers l’avant-scène', 'Vers le fond', 'Vers le centre', 'Vers la gauche', 'Vers la droite'];
 const distractions6 = ['Main dans les cheveux', 'Vêtement réajusté', 'Chaussure réajustée', 'Autre geste parasite'];
+const rhythmChanges = ['Arrêt dansé', 'Accélération', 'Ralentissement'];
+const rhythmChoices = [...rhythmChanges, 'Temps lent', 'Temps rapide'];
 const sixthItems = [
-  ['Photo de début', 'Photo de fin', 'Hésitation', 'Regard vers un partenaire pour se vérifier', ...procedures6, 'Unisson', 'Lent / rapide', 'Accélération / décélération', 'Immobilité'],
+  ['Photo de début', 'Photo de fin', 'Hésitation', 'Regard vers un partenaire pour se vérifier', ...procedures6, 'Unisson', ...rhythmChoices],
   spaces6,
   ['Léger', 'Lourd', ...distractions6]
 ];
@@ -40,6 +42,7 @@ const sixthRequirements = [
   { label: 'Début · tout le groupe tient sa pose', target: 1, criteria: ['Photo de début'] },
   { label: 'Procédés différents hors unisson', target: 3, distinct: true, criteria: procedures6 },
   { label: 'Déplacements vers des espaces différents', target: 3, distinct: true, criteria: spaces6 },
+  { label: 'Changements de rythme', target: 1, criteria: rhythmChoices, rhythm: true },
   { label: 'Énergie légère ou lourde', target: 1, criteria: ['Léger', 'Lourd'] },
   { label: 'Fin · tout le groupe tient sa pose', target: 1, criteria: ['Photo de fin'] },
   { label: 'Aucune hésitation', target: 1, manual: true, criteria: ['Hésitation'] },
@@ -425,8 +428,15 @@ function commandEvidence(requirement) {
     .sort((first, second) => first.start - second.start);
 }
 
+function hasRhythmChange(evidence) {
+  if (evidence.some(mark => rhythmChanges.includes(label(mark)))) return true;
+  const slow = evidence.filter(mark => label(mark) === 'Temps lent');
+  return evidence.some(mark => label(mark) === 'Temps rapide' && slow.some(other => other.start !== mark.start));
+}
+
 function commandProgress(index, evidence = commandEvidence(commandRequirements[index])) {
   const requirement = commandRequirements[index];
+  if (requirement.rhythm) return Number(hasRhythmChange(evidence));
   if (requirement.manual) return evidence.length ? 0 : commandValues[index];
   const countable = evidence.filter(observation => !requirement.countable || requirement.countable.includes(label(observation)));
   const counted = new Set(countable.map(observation => requirement.distinct ? label(observation) : label(observation) + ':' + observation.start));
