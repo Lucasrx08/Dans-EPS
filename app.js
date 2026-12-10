@@ -625,6 +625,40 @@ $('privacyBtn').onclick=()=>{if($('privacyDialog').showModal)$('privacyDialog').
 window.addEventListener('pagehide',()=>{recordGeneration++;if(rec&&rec.state!=='inactive')try{rec.stop()}catch(_){}rec=null;chunks=[];releaseCamera();clearVideo();$('file').value='';captureControls();show('film')});
 if('serviceWorker'in navigator){navigator.serviceWorker.register('./sw.js').then(reg=>{const offer=()=>{if(reg.waiting&&navigator.serviceWorker.controller){waitingWorker=reg.waiting;$('update').hidden=false}};offer();reg.addEventListener('updatefound',()=>{reg.installing?.addEventListener('statechange',offer)});$('update').onclick=()=>{if(!waitingWorker)return;if(rec&&rec.state!=='inactive'||countTimer){say('Terminez la captation avant la mise à jour.');return}if((videoURL||stream)&&!confirm('La mise à jour effacera la séance. Continuer ?'))return;resetSession();navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload(),{once:true});waitingWorker.postMessage('ACTIVATE')}}).catch(()=>say('Mode hors connexion non disponible pour le moment.'))}
 // Compare small frames during normal playback on the tablet.
+const refrainProfiles = {"BLANC BLEU":[7,21,62,88,138,157,145,109,115,66,31,47,76,49,35,35,63,69,57,61,97,93,85,70,48,40,65,74,98,100,122,126,168,165,188,186,143,71,72,96,128,164,168,38,61,24],"BLANC":[0,0,7,20,52,38,35,28,30,30,31,28,37,28,10,3,10,11,15,6,48,37,42,45,41,31,36,41,21,13,12,2,0,12,6,6,7,6,5,7,16,16,100,141,136,95,91,104,159,128,93,90,42,108,78,102,95,87,90,52,28,15],"ROUGE":[0,0,7,7,3,41,67,49,26,13,63,68,94,87,78,41,16,42,83,107,127,101,53,44,39,31,0,0,10,2,6,2,0,0]};
+const refrainHistory = [];
+let lastRefrain = -Infinity;
+
+function matchesMovement(samples, end, profile, speed) {
+  const duration = profile.length / (4 * speed);
+  const start = end - duration;
+  if (!samples.length || samples[0].at > start + 0.35) return false;
+  let x = 0, y = 0, xx = 0, yy = 0, xy = 0, cursor = 0;
+  for (let i = 0; i < profile.length; i++) {
+    const at = start + (i + 1) / (4 * speed);
+    while (cursor + 1 < samples.length && Math.abs(samples[cursor + 1].at - at) < Math.abs(samples[cursor].at - at)) cursor++;
+    if (Math.abs(samples[cursor].at - at) > 0.5) return false;
+    const a = profile[i], b = samples[cursor].count;
+    x += a; y += b; xx += a*a; yy += b*b; xy += a*b;
+  }
+  const n = profile.length;
+  const norm = Math.sqrt((n*xx-x*x)*(n*yy-y*y));
+  return norm > 0 && (n*xy-x*y)/norm >= 0.70;
+}
+
+function refrainStart(samples, end, remaining = Object.keys(refrainProfiles)) {
+  if (!remaining.length) return end;
+  for (const name of remaining) {
+    const profile = refrainProfiles[name];
+    for (const speed of [1, 0.85, 1.15]) {
+      if (!matchesMovement(samples, end, profile, speed)) continue;
+      const start = refrainStart(samples, end - profile.length/(4*speed), remaining.filter(item => item !== name));
+      if (start !== null) return start;
+    }
+  }
+  return null;
+}
+
 const sample = document.createElement('canvas');
 sample.width = 64;
 sample.height = 36;
@@ -633,6 +667,8 @@ const suggestions = [];
 const seenMotion = new Set();
 let previousFrame, previousMotion, lastSample = -1;
 function resetMotion() {
+  refrainHistory.length = 0;
+  lastRefrain = -Infinity;
   suggestions.length = 0;
   seenMotion.clear();
   previousFrame = previousMotion = undefined;
@@ -656,7 +692,7 @@ $('motionSuggestion').onclick = () => {
   selectCategory(next.category);
   openEditor();
 };
-player.addEventListener('seeking', () => { previousFrame = previousMotion = undefined; lastSample = -1; });
+player.addEventListener('seeking', () => { refrainHistory.length = 0; lastRefrain = -Infinity; previousFrame = previousMotion = undefined; lastSample = -1; });
 player.addEventListener('timeupdate', () => {
   const at = player.currentTime;
   if (!pixels || player.paused || player.seeking || player.readyState < 2 || view !== 'analyze' || at - lastSample < 0.22) return;
@@ -668,6 +704,18 @@ player.addEventListener('timeupdate', () => {
       if (Math.abs(frame[i+1] - previousFrame[i+1]) < 22) continue;
       count++;
       horizontal += (i / 4) % 64;
+    }
+    if (isSixth()) {
+      refrainHistory.push({at, count});
+      while (refrainHistory[0].at < at - 50) refrainHistory.shift();
+      if (at - lastRefrain > 25) {
+        const start = refrainStart(refrainHistory, at);
+        if (start !== null) {
+          lastRefrain = at;
+          suggestions.unshift({at: Math.max(0, start), name: 'Refrain imposé', category: 0});
+          showSuggestion();
+        }
+      }
     }
     const center = count ? horizontal / count : 0;
     if (previousMotion) {
