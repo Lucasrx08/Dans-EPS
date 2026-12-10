@@ -14,7 +14,7 @@ const target = $('videoTarget');
 let annotations=[],category=0,mark=0,editing=null,videoURL=null,stream=null,rec=null,chunks=[],timer=null,countTimer=null,cameraToken=0,started=0,view='film',waitingWorker=null,recordGeneration=0,knownDuration=0;
 const player=$('player'),camera=$('camera');
 const formations = ['Ligne', 'Colonne', 'Diagonale', 'Cercle', 'V', 'Quinconce'];
-const commandRequirements = [
+const thirdRequirements = [
   { label: 'Procédés de composition', target: 3, criteria: data[5].items },
   { label: 'Formations différentes', target: 3, criteria: [...formations, 'Formations', 'Changement de formation'], countable: formations, distinct: true },
   { label: 'Déplacements collectifs', target: 2, criteria: ['Déplacement collectif'] },
@@ -25,7 +25,36 @@ const commandRequirements = [
   { label: '2 min de chorégraphie', target: 1, manual: true, duration: true },
   { label: 'Fin identifiable', target: 1, criteria: ['Fin identifiable'] }
 ];
-const commandValues = commandRequirements.map(() => 0);
+const procedures6 = ['Canon', 'Cascade', 'Lâcher-rattraper', 'Miroir'];
+const spaces6 = ['Vers l’avant-scène', 'Vers le fond', 'Vers le centre', 'Vers la gauche', 'Vers la droite'];
+const distractions6 = ['Main dans les cheveux', 'Vêtement réajusté', 'Chaussure réajustée', 'Autre geste parasite'];
+const sixthItems = [
+  ['Photo de début', 'Photo de fin', 'Hésitation', 'Regard vers un partenaire pour se vérifier', ...procedures6, 'Unisson', 'Lent / rapide', 'Accélération / décélération', 'Immobilité'],
+  spaces6,
+  ['Léger', 'Lourd', ...distractions6]
+];
+const originalItems = data.map(group => [...group.items]);
+sixthItems.forEach((items, i) => { data[i].items = [...new Set([...data[i].items, ...items])]; });
+const sixthRequirements = [
+  { label: '1 min 30 de chorégraphie', target: 1, duration: true, manual: true },
+  { label: 'Début · tout le groupe tient sa pose', target: 1, criteria: ['Photo de début'] },
+  { label: 'Procédés différents hors unisson', target: 3, distinct: true, criteria: procedures6 },
+  { label: 'Déplacements vers des espaces différents', target: 3, distinct: true, criteria: spaces6 },
+  { label: 'Énergie légère ou lourde', target: 1, criteria: ['Léger', 'Lourd'] },
+  { label: 'Fin · tout le groupe tient sa pose', target: 1, criteria: ['Photo de fin'] },
+  { label: 'Aucune hésitation', target: 1, manual: true, criteria: ['Hésitation'] },
+  { label: 'Aucun regard de vérification', target: 1, manual: true, criteria: ['Regard vers un partenaire pour se vérifier'] },
+  { label: 'Aucun geste parasite', target: 1, manual: true, criteria: distractions6 }
+];
+const isSixth = () => $('level').querySelector(':checked').value === '0';
+const sixthValues = sixthRequirements.map(() => 0);
+const thirdValues = thirdRequirements.map(() => 0);
+let commandRequirements = thirdRequirements;
+let commandValues = thirdValues;
+function selectRubric() {
+  commandRequirements = isSixth() ? sixthRequirements : thirdRequirements;
+  commandValues = isSixth() ? sixthValues : thirdValues;
+}
 const say=s=>$('message').textContent=s;
 const time=n=>{n=Math.max(0,Math.floor(Number(n)||0));return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')};
 const length=()=>Number.isFinite(player.duration)&&player.duration>0?player.duration:knownDuration;
@@ -105,7 +134,7 @@ function releaseCamera() {
   $('recordBadge').hidden = true;
   captureControls();
 }
-function clearVideo(){player.pause();player.removeAttribute('src');player.load();if(videoURL)URL.revokeObjectURL(videoURL);videoURL=null;knownDuration=0;annotations=[];commandValues.fill(0);renderCommand();$('teacherReport').value='';closeEditor();$('annotationFeedback').textContent='';controls();renderNotes();renderClock()}
+function clearVideo(){player.pause();player.removeAttribute('src');player.load();if(videoURL)URL.revokeObjectURL(videoURL);videoURL=null;knownDuration=0;annotations=[];sixthValues.fill(0);thirdValues.fill(0);renderCommand();$('teacherReport').value='';closeEditor();$('annotationFeedback').textContent='';controls();renderNotes();renderClock()}
 function resetSession(){recordGeneration++;if(rec&&rec.state!=='inactive'){try{rec.stop()}catch(_){}}rec=null;chunks=[];releaseCamera();clearVideo();$('file').value='';$('audio').checked=false;captureControls();$('filter').value='';show('film');say('Séance effacée.')}
 $('reset').onclick=()=>{if(confirm('Effacer la vidéo, les repères et le bilan de cette séance ?'))resetSession()};
 $('import').onclick = () => $('file').click();
@@ -293,12 +322,13 @@ function selectCategory(index, selected = null) {
   const choices = $('criteria');
   choices.replaceChildren();
   data[category].items.forEach((label, itemIndex) => {
+    if (!(isSixth() ? sixthItems[category] : originalItems[category])?.includes(label)) return;
     const choice = button(label, () => saveObservation(itemIndex), itemIndex === selected ? 'selected' : '');
     choices.append(choice);
   });
 }
 
-$('level').onchange = () => closeEditor();
+$('level').onchange = () => { selectRubric(); closeEditor(); };
 data.forEach((item, index) => {
   const option = document.createElement('option');
   option.value = index;
@@ -481,13 +511,14 @@ function renderCommand() {
 $('reviewVideo').onclick = () => show('analyze');
 
 function renderReadiness() {
-  const commandActive = $('level').querySelector(':checked').value === '1';
+  selectRubric();
+  const commandActive = $('level').querySelector(':checked').value !== '2';
   $('commandPanel').hidden = !commandActive;
   $('reviewVideo').hidden = !commandActive;
   $('observedPanel').hidden = commandActive;
   $('readinessProgress').hidden = commandActive;
   $('readinessCounts').hidden = commandActive;
-  $('readinessTitle').textContent = commandActive ? 'Commande de 3e' : 'Préparation à l’évaluation';
+  $('readinessTitle').textContent = commandActive ? (isSixth() ? 'Commande de 6e' : 'Commande de 3e') : 'Préparation à l’évaluation';
 
   let percent;
   if (commandActive) {
