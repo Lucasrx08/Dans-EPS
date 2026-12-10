@@ -15,7 +15,6 @@ let annotations=[],category=0,mark=0,editing=null,videoURL=null,stream=null,rec=
 const player=$('player'),camera=$('camera');
 const formations = ['Ligne', 'Colonne', 'Diagonale', 'Cercle', 'V', 'Quinconce'];
 const procedures6 = ['Canon', 'Cascade', 'Lâcher-rattraper', 'Miroir'];
-const spaces6 = ['Vers l’avant-scène', 'Vers le fond', 'Vers le centre', 'Vers la gauche', 'Vers la droite'];
 const distractions6 = ['Main dans les cheveux', 'Vêtement réajusté', 'Chaussure réajustée', 'Autre geste parasite'];
 const rhythmChanges = ['Arrêt dansé', 'Accélération', 'Ralentissement'];
 const rhythmChoices = [...rhythmChanges, 'Temps lent', 'Temps rapide'];
@@ -23,7 +22,7 @@ const thirdTimeItems = data[0].items.filter(item => !['Début identifiable','Fin
 thirdTimeItems.push('Refrain imposé', 'Photo de début', 'Photo de fin', 'Hésitation');
 const sixthItems = [
   ['Photo de début', 'Photo de fin', 'Refrain imposé', 'Hésitation', 'Regard vers un partenaire pour se vérifier', ...procedures6, 'Unisson', ...rhythmChoices],
-  [...spaces6, ...formations],
+  formations,
   ['Léger', 'Lourd', ...distractions6]
 ];
 thirdTimeItems.push(...rhythmChoices);
@@ -32,6 +31,7 @@ data[0].items.push('Refrain imposé', 'Variation de temps');
 sixthItems.forEach((items, i) => { data[i].items = [...new Set([...data[i].items, ...items])]; });
 const thirdItems = originalItems.map(items => [...items]);
 thirdItems[0] = thirdTimeItems;
+thirdItems[1] = [...formations, 'Déplacement collectif'];
 thirdItems[3] = [...thirdItems[3].filter(item => item !== 'Regard parasite'), 'Regard vers un partenaire pour se vérifier'];
 thirdItems[4] = [...thirdItems[4].filter(item => item !== 'Geste parasite'), ...distractions6];
 thirdItems[5].push('Contraste', 'Lâcher-rattraper', 'Rupture');
@@ -41,9 +41,9 @@ return [
   { label: sixth ? '1 min 30 de chorégraphie' : '2 min de chorégraphie', target: 1, duration: true, manual: true },
   { label: 'Début · tout le groupe tient sa pose', target: 1, criteria: ['Photo de début'] },
   { label: 'Procédés différents hors unisson', target: 3, distinct: true, criteria: sixth ? procedures6 : thirdItems[5].filter(item => item !== 'Unisson') },
-  { label: 'Formations différentes', target: 3, distinct: true, criteria: formations },
+  { label: 'Espace · formations différentes', target: 3, distinct: true, criteria: formations },
   { label: 'Refrain imposé', target: sixth ? 1 : 2, criteria: ['Refrain imposé'] },
-  sixth ? { label: 'Déplacements scéniques vers des zones différentes', target: 3, distinct: true, criteria: spaces6 } : { label: 'Déplacements collectifs', target: 2, criteria: ['Déplacement collectif'] },
+  ...(sixth ? [] : [{ label: 'Déplacements collectifs', target: 2, criteria: ['Déplacement collectif'] }]),
   { label: 'Changements de rythme', target: 3, criteria: rhythmChoices, rhythm: true },
   ...(sixth ? [{ label: 'Énergie légère ou lourde', target: 1, criteria: ['Léger', 'Lourd'] }] : []),
   { label: 'Fin · tout le groupe tient sa pose', target: 1, criteria: ['Photo de fin'] },
